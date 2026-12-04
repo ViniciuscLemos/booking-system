@@ -494,6 +494,33 @@ class ApiTest {
     }
 
     @Test
+    void regularsWhoStoppedComingAreListed() throws Exception {
+        String insert = """
+                INSERT INTO booking (service_id, professional_id, client_name, client_phone, starts, ends, blocked_until, status, cancelled_by, no_show)
+                VALUES (1, 1, ?, ?, ?::timestamp, ?::timestamp + interval '30 minutes', ?::timestamp + interval '40 minutes', 'CONFIRMED', null, false)""";
+        // now is 02/11/2026: Ana last came in August, Bia in late October, Caio came once,
+        // Duda is gone but already booked again
+        for (String[] b : new String[][]{{"Ana", "11988887777", "2026-07-10 10:00"}, {"Ana Souza", "+55 11 98888-7777", "2026-08-20 10:00"},
+                {"Bia", "11911112222", "2026-09-01 10:00"}, {"Bia", "11911112222", "2026-10-28 10:00"},
+                {"Caio", "11933334444", "2026-06-01 10:00"},
+                {"Duda", "11955556666", "2026-06-02 10:00"}, {"Duda", "11955556666", "2026-07-02 10:00"},
+                {"Duda", "11955556666", "2026-11-10 10:00"}}) {
+            db.sql(insert).params(b[0], b[1], b[2], b[2], b[2]).update();
+        }
+
+        mvc.perform(get("/api/admin/clients/away").with(user("owner@northside.test")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].name").value("Ana Souza"))
+                .andExpect(jsonPath("$[0].visits").value(2))
+                .andExpect(jsonPath("$[0].lastVisit").value("2026-08-20"))
+                .andExpect(jsonPath("$[0].lastService").value("Haircut"));
+        mvc.perform(get("/api/admin/clients/away").param("days", "3").with(user("owner@northside.test")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/admin/clients/away")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void theStaffMarksTheReminderAndMovingClearsIt() throws Exception {
         String token = token(book("2026-11-03T10:00"));
         send(post("/api/admin/bookings/1/reminded"), "").andExpect(status().isNoContent());

@@ -85,6 +85,41 @@ public class ReportController {
                 .single();
     }
 
+    public record Away(String name, String phone, LocalDate lastVisit, int visits, String lastService) {
+    }
+
+    /**
+     * Regulars who stopped coming: at least two visits, the last one more than `days` ago and
+     * nothing booked since. Most recently gone first, since those are the easiest to bring back.
+     * The same person typed with or without the +55 is one client, like in the lookup above.
+     */
+    @GetMapping("/clients/away")
+    List<Away> away(@RequestParam(defaultValue = "45") int days) {
+        if (days < 14 || days > 365) throw new IllegalArgumentException("Pick between 14 and 365 days");
+        var now = scheduling.now();
+        return db.sql("""
+                        WITH b AS (
+                          SELECT right(regexp_replace(b.client_phone, '\\D', '', 'g'), 11) AS phone, b.client_name, b.client_phone,
+                                 b.starts, b.status, b.no_show, s.name AS service
+                          FROM booking b JOIN service s ON s.id = b.service_id
+                        ), visits AS (
+                          SELECT phone, count(*) AS visits, max(starts) AS last_visit FROM b
+                          WHERE status = 'CONFIRMED' AND NOT no_show AND starts < :now GROUP BY phone
+                        )
+                        SELECT (SELECT client_name FROM b WHERE b.phone = v.phone ORDER BY starts DESC LIMIT 1) AS name,
+                               (SELECT client_phone FROM b WHERE b.phone = v.phone ORDER BY starts DESC LIMIT 1) AS phone,
+                               v.last_visit, v.visits,
+                               (SELECT service FROM b WHERE b.phone = v.phone AND starts = v.last_visit LIMIT 1) AS last_service
+                        FROM visits v
+                        WHERE v.visits >= 2 AND v.last_visit < :since
+                          AND NOT EXISTS (SELECT 1 FROM b WHERE b.phone = v.phone AND status = 'CONFIRMED' AND starts >= :now)
+                        ORDER BY v.last_visit DESC LIMIT 30""")
+                .param("now", now).param("since", now.minusDays(days))
+                .query((rs, n) -> new Away(rs.getString("name"), rs.getString("phone"), day(rs.getTimestamp("last_visit")),
+                        rs.getInt("visits"), rs.getString("last_service")))
+                .list();
+    }
+
     private static LocalDate day(java.sql.Timestamp t) {
         return t == null ? null : t.toLocalDateTime().toLocalDate();
     }

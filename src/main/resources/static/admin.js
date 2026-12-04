@@ -437,6 +437,29 @@ async function loadMonth(month) {
   };
   columns('month-weekdays', r.weekdays, (d) => SHORT_DAYS[d - 1]);
   columns('month-hours', r.hours, (h) => `${h}h`);
+  loadAway();
+}
+
+// the regulars who stopped coming, each with a WhatsApp message already written
+async function loadAway() {
+  let rows;
+  try {
+    rows = await api('/api/admin/clients/away');
+  } catch {
+    return;
+  }
+  $('month-away').replaceChildren(...(rows.length ? rows.map((c) => {
+    const digits = c.phone.replace(/\D/g, '');
+    const text = `Hi ${c.name.split(' ')[0]}! It's been a while since your last ${c.lastService.toLowerCase()} at ${state.business.name}. `
+      + `If you want to come by, you can pick a time here: ${location.origin}/`;
+    return el('li', {},
+      el('span', {}, c.name),
+      el('span', { class: 'figure' }, `last ${longDate(c.lastVisit)} · ${c.visits} visits`),
+      el('a', {
+        class: 'link small', href: `https://wa.me/${digits.length <= 11 ? `55${digits}` : digits}?text=${encodeURIComponent(text)}`,
+        target: '_blank', rel: 'noopener',
+      }, 'Message'));
+  }) : [el('li', { class: 'empty' }, 'Everyone is still coming')]));
 }
 
 $('month-prev').addEventListener('click', () => loadMonth(shiftMonth(state.month, -1)));

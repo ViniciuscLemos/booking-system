@@ -121,6 +121,8 @@ I went with a session instead of a JWT because the page and the API are on the s
 
 Money only counts what happened: confirmed, the time already passed, and the client came. A booking keeps the price it was made at (a trigger copies it from the service on insert), so raising the price of a haircut in December doesn't rewrite October.
 
+Under the numbers there's **Haven't been back**: clients who came at least twice, not in the last 45 days, and have nothing booked. The most recently gone come first, since they're the easiest to get back, and each has a **Message** link that opens WhatsApp with *"Hi Ana! It's been a while since your last haircut at Northside Barbers. If you want to come by, you can pick a time here: ..."* already written.
+
 No-shows are marked on the agenda: once a booking's time has passed, **Mark as no-show** replaces Remind. The time was taken, so the booking stays confirmed; it just doesn't count as money.
 
 <img src="docs/month.png" alt="October 2026: 166 clients, R$ 8.035, 10 no-shows, 11 cancelled by clients, bars by person and by service, and columns by weekday and hour" width="620">
@@ -203,7 +205,7 @@ A refused booking answers 409 with the reasons:
 }
 ```
 
-Staff side, under `/api/admin` (needs the login): create and edit services, set the week's hours, special dates, time off, the day's bookings, the day's waiting list (`GET /api/admin/waiting?date=`, `DELETE /api/admin/waiting/{id}`), marking a reminder as sent (`POST /api/admin/bookings/{id}/reminded`), a no-show (`POST /api/admin/bookings/{id}/no-show`), the month's report (`GET /api/admin/report?month=2026-10`), one client's history (`GET /api/admin/clients?phone=11988887777`), and the team (who does which services, and each person's own week at `PUT /api/admin/professionals/{id}/hours`, where `{}` means the place's hours). Login is `POST /api/auth/login`, `POST /api/auth/logout` and `GET /api/auth/me`; a call without a session gets 401, a change without the CSRF token gets 403.
+Staff side, under `/api/admin` (needs the login): create and edit services, set the week's hours, special dates, time off, the day's bookings, the day's waiting list (`GET /api/admin/waiting?date=`, `DELETE /api/admin/waiting/{id}`), marking a reminder as sent (`POST /api/admin/bookings/{id}/reminded`), a no-show (`POST /api/admin/bookings/{id}/no-show`), the month's report (`GET /api/admin/report?month=2026-10`), one client's history (`GET /api/admin/clients?phone=11988887777`), the regulars who stopped coming (`GET /api/admin/clients/away?days=45`), and the team (who does which services, and each person's own week at `PUT /api/admin/professionals/{id}/hours`, where `{}` means the place's hours). Login is `POST /api/auth/login`, `POST /api/auth/logout` and `GET /api/auth/me`; a call without a session gets 401, a change without the CSRF token gets 403.
 
 `/availability/days` loads two weeks of hours, time off and bookings in a handful of queries and works out the days in memory, instead of one round of queries per day. The bookings are looked up by time window, with a partial index on `starts` for confirmed bookings only.
 
