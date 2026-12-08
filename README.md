@@ -117,7 +117,9 @@ I went with a session instead of a JWT because the page and the API are on the s
 
 ## The month in numbers
 
-**The month** tab is for the owner: a few sentences (*"166 clients came. R$ 70 more than the month before. 10 didn't show up. Fridays were the busiest."*), then what it made, who came, who's still booked, the no-shows and the cancellations, split by person, by service, by weekday and by hour.
+**The month** tab is for the owner: a few sentences (*"166 clients came. 23 for the first time. R$ 70 more than the month before. 10 didn't show up. Fridays were the busiest."*), then what it made, who came, how many were new, who's still booked, the no-shows and the cancellations, split by person, by service, by weekday and by hour.
+
+A client is new in the month of their first visit ever, matched by phone like the client lookup below, so someone who came in September with `+55` in the number isn't new again in October without it. Booking and not showing up doesn't count as a first visit.
 
 Money only counts what happened: confirmed, the time already passed, and the client came. A booking keeps the price it was made at (a trigger copies it from the service on insert), so raising the price of a haircut in December doesn't rewrite October.
 

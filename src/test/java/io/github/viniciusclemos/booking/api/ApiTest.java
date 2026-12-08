@@ -448,6 +448,7 @@ class ApiTest {
                 .andExpect(jsonPath("$.totals.noShows").value(1))
                 .andExpect(jsonPath("$.totals.cancelledByClient").value(1))
                 .andExpect(jsonPath("$.totals.earnedCents").value(9000))
+                .andExpect(jsonPath("$.totals.newClients").value(1))
                 .andExpect(jsonPath("$.people[0].name").value("Rui"))
                 .andExpect(jsonPath("$.services[0].done").value(2))
                 .andExpect(jsonPath("$.weekdays", hasSize(7)))
@@ -456,7 +457,14 @@ class ApiTest {
         mvc.perform(get("/api/admin/report").param("month", "2026-11").with(user("owner@northside.test")))
                 .andExpect(jsonPath("$.totals.coming").value(1))
                 .andExpect(jsonPath("$.totals.done").value(0))
-                .andExpect(jsonPath("$.previous.earnedCents").value(9000));
+                .andExpect(jsonPath("$.previous.earnedCents").value(9000))
+                .andExpect(jsonPath("$.totals.newClients").value(0));
+        // the same phone typed another way had already come in September: not new in October anymore
+        db.sql(insert).params("Ana", "2026-09-21 10:00", "2026-09-21 10:00", "2026-09-21 10:00", "CONFIRMED", null).update();
+        db.sql("UPDATE booking SET client_phone = '+55 (11) 98888-7777' WHERE starts = '2026-09-21 10:00'").update();
+        mvc.perform(get("/api/admin/report").param("month", "2026-10").with(user("owner@northside.test")))
+                .andExpect(jsonPath("$.totals.newClients").value(0))
+                .andExpect(jsonPath("$.previous.newClients").value(1));
         mvc.perform(get("/api/admin/report").param("month", "october").with(user("owner@northside.test")))
                 .andExpect(status().isBadRequest());
     }

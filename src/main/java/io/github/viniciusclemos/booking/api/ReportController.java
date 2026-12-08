@@ -124,7 +124,8 @@ public class ReportController {
         return t == null ? null : t.toLocalDateTime().toLocalDate();
     }
 
-    public record Totals(int done, int coming, int noShows, int cancelledByClient, int cancelledByStaff, long earnedCents) {
+    public record Totals(int done, int coming, int noShows, int cancelledByClient, int cancelledByStaff, long earnedCents,
+                         int newClients) {
     }
 
     public record Line(String name, int done, long earnedCents) {
@@ -182,6 +183,10 @@ public class ReportController {
                 weekdays, hours);
     }
 
+    /**
+     * New clients are the ones whose first visit ever (by phone, like the lookup) fell in the
+     * month; someone who booked before and didn't come still counts as new the day they do.
+     */
     private Totals totals(LocalDate from, LocalDate to) {
         return db.sql("""
                         SELECT count(*) FILTER (WHERE status = 'CONFIRMED' AND NOT no_show AND starts < :now) AS done,
@@ -190,7 +195,12 @@ public class ReportController {
                                count(*) FILTER (WHERE status = 'CANCELLED' AND cancelled_by = 'CLIENT') AS cancelled_by_client,
                                count(*) FILTER (WHERE status = 'CANCELLED' AND cancelled_by <> 'CLIENT') AS cancelled_by_staff,
                                coalesce(sum(price_cents) FILTER (WHERE status = 'CONFIRMED' AND NOT no_show AND starts < :now), 0)
-                                   AS earned_cents
+                                   AS earned_cents,
+                               (SELECT count(*) FROM (
+                                  SELECT min(starts) AS first FROM booking
+                                  WHERE status = 'CONFIRMED' AND NOT no_show AND starts < :now
+                                  GROUP BY right(regexp_replace(client_phone, '\\D', '', 'g'), 11)) f
+                                WHERE f.first >= :from AND f.first < :to) AS new_clients
                         FROM booking WHERE starts >= :from AND starts < :to""")
                 .param("from", from.atStartOfDay()).param("to", to.atStartOfDay()).param("now", scheduling.now())
                 .query(Totals.class).single();

@@ -381,6 +381,7 @@ function monthStory(r, title) {
   const t = r.totals;
   if (!t.done && !t.coming) return `Nothing booked in ${title}.`;
   const story = [`${t.done} ${t.done === 1 ? 'client came' : 'clients came'}${t.coming ? `, and ${t.coming} more ${t.coming === 1 ? 'is' : 'are'} booked` : ''}.`];
+  if (t.newClients) story.push(t.newClients === t.done ? 'All of them for the first time.' : `${t.newClients} for the first time.`);
   // comparing money only makes sense once the month is over
   if (r.previous.done && !t.coming) {
     const diff = t.earnedCents - r.previous.earnedCents;
@@ -409,7 +410,7 @@ async function loadMonth(month) {
   const t = r.totals;
   $('month-story').textContent = monthStory(r, title);
   $('month-figures').replaceChildren(...[
-    ['made', money(t.earnedCents)], ['came', t.done], ['still booked', t.coming], ['no-shows', t.noShows],
+    ['made', money(t.earnedCents)], ['came', t.done], ['first time', t.newClients], ['still booked', t.coming], ['no-shows', t.noShows],
     ['cancelled by clients', t.cancelledByClient], ['cancelled by you', t.cancelledByStaff],
   ].map(([label, value]) => el('div', {}, el('dt', {}, label), el('dd', {}, String(value)))));
 
