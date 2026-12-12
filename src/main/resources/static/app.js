@@ -134,9 +134,9 @@ async function pickPro(pro) {
   await loadDays();
 }
 
-async function loadDays() {
+async function loadDays(from) {
   const today = state.business.now.slice(0, 10);
-  state.days = await api(`/api/availability/days?serviceId=${state.service.id}&from=${today}&count=${DAYS_SHOWN}${withPro()}`);
+  state.days = await api(`/api/availability/days?serviceId=${state.service.id}&from=${from || today}&count=${DAYS_SHOWN}${withPro()}`);
   // keep the chosen day if it still has room, otherwise jump to the first one that does
   const current = state.days.find((d) => d.date === state.date && d.free > 0);
   const first = state.days.find((d) => d.free > 0);
@@ -146,7 +146,18 @@ async function loadDays() {
     $('step-time').hidden = false;
     $('time-day').textContent = '';
     $('times').replaceChildren(el('p', { class: 'empty' }, `Nothing free in the next ${DAYS_SHOWN} days.`));
+    await offerNextFree(state.days.at(-1)?.date);
   }
+}
+
+// two full weeks (one busy barber, or right before a holiday): say when the first free time
+// is, further ahead, and move the days to start there
+async function offerNextFree(after) {
+  const next = await api(`/api/availability/next?serviceId=${state.service.id}&from=${after}${withPro()}`);
+  if (!next) return;
+  const when = `${formatDate(next.date, { weekday: 'long', month: 'long', day: 'numeric' })} at ${hhmm(next.time)}`;
+  $('times').append(el('p', { class: 'empty' }, `The first free time after that is ${when}. `,
+    el('button', { type: 'button', onclick: () => loadDays(next.date) }, 'Show those days')));
 }
 
 function renderDays() {

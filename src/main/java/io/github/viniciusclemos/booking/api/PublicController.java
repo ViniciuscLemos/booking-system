@@ -108,6 +108,25 @@ public class PublicController {
         return scheduling.days(serviceId, from != null ? from : scheduling.now().toLocalDate(), count, professionalId);
     }
 
+    public record NextFree(LocalDate date, LocalTime time) {
+    }
+
+    /**
+     * The first free time for the service, looking up to 90 days ahead: what the page offers
+     * when the two weeks it shows are all full, which happens with one busy barber picked.
+     * 204 when there's nothing in that whole stretch.
+     */
+    @GetMapping("/availability/next")
+    org.springframework.http.ResponseEntity<NextFree> next(@RequestParam long serviceId,
+                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                          @RequestParam(required = false) Long professionalId) {
+        LocalDate start = from != null ? from : scheduling.now().toLocalDate();
+        return scheduling.days(serviceId, start, 90, professionalId).stream()
+                .filter(d -> d.free() > 0).findFirst()
+                .map(d -> org.springframework.http.ResponseEntity.ok(new NextFree(d.date(), d.first())))
+                .orElseGet(() -> org.springframework.http.ResponseEntity.noContent().build());
+    }
+
     public record NewBooking(
             @NotNull Long serviceId,
             @NotNull LocalDateTime start,

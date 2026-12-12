@@ -19,7 +19,7 @@ What's there today:
 
 ## The booking page
 
-Pick a service, a day, a time, write your name and phone, done. Each day shows how many times are still free, so a client doesn't click through full days. Times are split into morning, afternoon and evening.
+Pick a service, a day, a time, write your name and phone, done. Each day shows how many times are still free, so a client doesn't click through full days. Times are split into morning, afternoon and evening. When the two weeks on screen are all full (one busy barber picked, or right before a holiday), the page doesn't stop at "nothing free": it asks `/api/availability/next` for the first free time up to 90 days ahead, says it (*"The first free time after that is Tuesday, December 1 at 10:30"*) and a button moves the days to start there.
 
 With more than one barber there's a "With" row above the days: *whoever is free*, or one of them by name. Picking one shows only their times. With *whoever is free*, a time shows up when at least one of them has it, and the booking goes to whoever has the fewest clients that day, so the work gets spread instead of always landing on the first name.
 

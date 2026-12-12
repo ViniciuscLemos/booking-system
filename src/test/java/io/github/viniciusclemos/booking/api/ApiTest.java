@@ -200,6 +200,27 @@ class ApiTest {
     }
 
     @Test
+    void firstFreeTimeAheadSkipsClosedAndFullDays() throws Exception {
+        // Monday 07:00 with 2h of notice
+        mvc.perform(get("/api/availability/next").param("serviceId", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.date").value("2026-11-02"))
+                .andExpect(jsonPath("$.time").value("09:00:00"));
+        // Wednesday to Friday are closed, so from Wednesday it's Saturday
+        book("2026-11-07T09:00").andExpect(status().isCreated());
+        mvc.perform(get("/api/availability/next").param("serviceId", "1").param("from", "2026-11-04"))
+                .andExpect(jsonPath("$.date").value("2026-11-07"))
+                // 30 minutes and 10 of clean-up after the 09:00 one
+                .andExpect(jsonPath("$.time").value("09:45:00"));
+    }
+
+    @Test
+    void noFreeTimeAheadIsNoContent() throws Exception {
+        send(put("/api/admin/hours"), "{}").andExpect(status().isOk());
+        mvc.perform(get("/api/availability/next").param("serviceId", "1")).andExpect(status().isNoContent());
+    }
+
+    @Test
     void onlyOneOfManySimultaneousRequestsWins() throws Exception {
         LocalDateTime start = LocalDateTime.of(2026, 11, 3, 15, 0);
         int people = 8;
