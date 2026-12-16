@@ -49,7 +49,23 @@ public class ReportController {
     }
 
     public record Client(int visits, int noShows, int cancelled, int coming, LocalDate firstVisit, LocalDate lastVisit,
+                         String lastService, String usualService, long spentCents, Integer everyDays, LocalDate dueAround) {
+
+        /**
+         * How often they come: the days from the first visit to the last, split by the gaps
+         * between visits. Someone who came on 14 Sept and 12 Oct comes about every 28 days,
+         * so the next one is due around 9 Nov. With one visit or none there's no rhythm yet.
+         */
+        static Client of(int visits, int noShows, int cancelled, int coming, LocalDate first, LocalDate last,
                          String lastService, String usualService, long spentCents) {
+            Integer every = null;
+            LocalDate due = null;
+            if (visits >= 2 && first != null && last != null && last.isAfter(first)) {
+                every = (int) Math.round((double) java.time.temporal.ChronoUnit.DAYS.between(first, last) / (visits - 1));
+                due = last.plusDays(every);
+            }
+            return new Client(visits, noShows, cancelled, coming, first, last, lastService, usualService, spentCents, every, due);
+        }
     }
 
     /**
@@ -79,7 +95,7 @@ public class ReportController {
                                coalesce(sum(b.price_cents) FILTER (WHERE %2$s), 0) AS spent_cents
                         FROM booking b WHERE %1$s""".formatted(mine, happened))
                 .params(params)
-                .query((rs, n) -> new Client(rs.getInt("visits"), rs.getInt("no_shows"), rs.getInt("cancelled"), rs.getInt("coming"),
+                .query((rs, n) -> Client.of(rs.getInt("visits"), rs.getInt("no_shows"), rs.getInt("cancelled"), rs.getInt("coming"),
                         day(rs.getTimestamp("first_visit")), day(rs.getTimestamp("last_visit")),
                         rs.getString("last_service"), rs.getString("usual_service"), rs.getLong("spent_cents")))
                 .single();

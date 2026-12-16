@@ -513,7 +513,14 @@ class ApiTest {
                 .andExpect(jsonPath("$.firstVisit").value("2026-09-14"))
                 .andExpect(jsonPath("$.lastVisit").value("2026-10-12"))
                 .andExpect(jsonPath("$.usualService").value("Haircut"))
-                .andExpect(jsonPath("$.spentCents").value(9000));
+                .andExpect(jsonPath("$.spentCents").value(9000))
+                .andExpect(jsonPath("$.everyDays").value(28))
+                .andExpect(jsonPath("$.dueAround").value("2026-11-09"));
+        // one visit: no rhythm to go by yet
+        mvc.perform(get("/api/admin/clients").param("phone", "11911112222").with(user("owner@northside.test")))
+                .andExpect(jsonPath("$.visits").value(1))
+                .andExpect(jsonPath("$.everyDays").isEmpty())
+                .andExpect(jsonPath("$.dueAround").isEmpty());
         mvc.perform(get("/api/admin/clients").param("phone", "11 97777-0000").with(user("owner@northside.test")))
                 .andExpect(jsonPath("$.visits").value(0))
                 .andExpect(jsonPath("$.lastVisit").isEmpty());

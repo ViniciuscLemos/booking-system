@@ -316,12 +316,20 @@ function bookingRow(b) {
 const visitDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
 const times = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+// 28 -> "about every 4 weeks", 9 -> "about every 9 days", 61 -> "about every 2 months"
+function howOften(days) {
+  if (days < 12) return `about every ${times(days, 'day')}`;
+  if (days < 56) return `about every ${times(Math.round(days / 7), 'week')}`;
+  return `about every ${times(Math.round(days / 30), 'month')}`;
+}
+
 function clientStory(c) {
   if (!c.visits && !c.noShows && !c.cancelled) return 'First time here.';
   const story = [];
   if (c.visits) {
     story.push(`Came ${c.visits === 1 ? 'once' : `${c.visits} times`}, last on ${visitDay(c.lastVisit)} (${c.lastService}).`);
     if (c.visits > 1) story.push(`Usually ${c.usualService.toLowerCase()}, since ${visitDay(c.firstVisit)}. ${money(c.spentCents)} so far.`);
+    if (c.everyDays) story.push(`Comes ${howOften(c.everyDays)}${c.coming ? '' : `, next one due around ${visitDay(c.dueAround)}`}.`);
   } else {
     story.push("Hasn't come yet.");
   }
