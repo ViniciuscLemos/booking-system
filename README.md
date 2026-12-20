@@ -125,6 +125,8 @@ Money only counts what happened: confirmed, the time already passed, and the cli
 
 Under the numbers there's **Haven't been back**: clients who came at least twice, not in the last 45 days, and have nothing booked. The most recently gone come first, since they're the easiest to get back, and each has a **Message** link that opens WhatsApp with *"Hi Ana! It's been a while since your last haircut at Northside Barbers. If you want to come by, you can pick a time here: ..."* already written.
 
+Next to it, **Due this week**: the regulars whose next visit is due in the next 7 days at the pace they keep (the same *"every 4 weeks"* as the client line below), or is up to two weeks late, and who haven't booked. Soonest first, with *"Hi Bia! It's about time for your next haircut at Northside Barbers..."* ready to send. Catching someone when they're due works better than the "it's been a while" message a month later.
+
 No-shows are marked on the agenda: once a booking's time has passed, **Mark as no-show** replaces Remind. The time was taken, so the booking stays confirmed; it just doesn't count as money.
 
 <img src="docs/month.png" alt="October 2026: 166 clients, R$ 8.035, 10 no-shows, 11 cancelled by clients, bars by person and by service, and columns by weekday and hour" width="620">
@@ -207,7 +209,7 @@ A refused booking answers 409 with the reasons:
 }
 ```
 
-Staff side, under `/api/admin` (needs the login): create and edit services, set the week's hours, special dates, time off, the day's bookings, the day's waiting list (`GET /api/admin/waiting?date=`, `DELETE /api/admin/waiting/{id}`), marking a reminder as sent (`POST /api/admin/bookings/{id}/reminded`), a no-show (`POST /api/admin/bookings/{id}/no-show`), the month's report (`GET /api/admin/report?month=2026-10`), one client's history (`GET /api/admin/clients?phone=11988887777`, with `everyDays` and `dueAround` once they came twice), the regulars who stopped coming (`GET /api/admin/clients/away?days=45`), and the team (who does which services, and each person's own week at `PUT /api/admin/professionals/{id}/hours`, where `{}` means the place's hours). Login is `POST /api/auth/login`, `POST /api/auth/logout` and `GET /api/auth/me`; a call without a session gets 401, a change without the CSRF token gets 403.
+Staff side, under `/api/admin` (needs the login): create and edit services, set the week's hours, special dates, time off, the day's bookings, the day's waiting list (`GET /api/admin/waiting?date=`, `DELETE /api/admin/waiting/{id}`), marking a reminder as sent (`POST /api/admin/bookings/{id}/reminded`), a no-show (`POST /api/admin/bookings/{id}/no-show`), the month's report (`GET /api/admin/report?month=2026-10`), one client's history (`GET /api/admin/clients?phone=11988887777`, with `everyDays` and `dueAround` once they came twice), the regulars who stopped coming (`GET /api/admin/clients/away?days=45`), the ones about due at their usual pace (`GET /api/admin/clients/due?days=7`), and the team (who does which services, and each person's own week at `PUT /api/admin/professionals/{id}/hours`, where `{}` means the place's hours). Login is `POST /api/auth/login`, `POST /api/auth/logout` and `GET /api/auth/me`; a call without a session gets 401, a change without the CSRF token gets 403.
 
 `/availability/days` loads two weeks of hours, time off and bookings in a handful of queries and works out the days in memory, instead of one round of queries per day. The bookings are looked up by time window, with a partial index on `starts` for confirmed bookings only.
 

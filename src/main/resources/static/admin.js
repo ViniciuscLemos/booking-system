@@ -447,6 +447,30 @@ async function loadMonth(month) {
   columns('month-weekdays', r.weekdays, (d) => SHORT_DAYS[d - 1]);
   columns('month-hours', r.hours, (h) => `${h}h`);
   loadAway();
+  loadDue();
+}
+
+// the regulars whose next visit is about due and who haven't booked, with the message written
+async function loadDue() {
+  let rows;
+  try {
+    rows = await api('/api/admin/clients/due');
+  } catch {
+    return;
+  }
+  $('month-due').replaceChildren(...(rows.length ? rows.map((c) => {
+    const digits = c.phone.replace(/\D/g, '');
+    const text = `Hi ${c.name.split(' ')[0]}! It's about time for your next ${c.lastService.toLowerCase()} at ${state.business.name}. `
+      + `If you want to keep your usual pace, you can pick a time here: ${location.origin}/`;
+    const late = c.dueAround < state.today;
+    return el('li', {},
+      el('span', {}, c.name),
+      el('span', { class: 'figure' }, `${late ? 'was due' : 'due'} ${longDate(c.dueAround)} · every ${c.everyDays} days`),
+      el('a', {
+        class: 'link small', href: `https://wa.me/${digits.length <= 11 ? `55${digits}` : digits}?text=${encodeURIComponent(text)}`,
+        target: '_blank', rel: 'noopener',
+      }, 'Message'));
+  }) : [el('li', { class: 'empty' }, 'Nobody is due this week')]));
 }
 
 // the regulars who stopped coming, each with a WhatsApp message already written

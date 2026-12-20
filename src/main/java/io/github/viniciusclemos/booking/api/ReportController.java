@@ -136,6 +136,53 @@ public class ReportController {
                 .list();
     }
 
+    public record Due(String name, String phone, LocalDate lastVisit, int visits, String lastService,
+                      int everyDays, LocalDate dueAround) {
+    }
+
+    /**
+     * Regulars whose next visit is about due, at the pace they've kept (the same rhythm as the
+     * client lookup), with nothing booked: due within the next `days`, or late by up to two
+     * weeks. Later than that they're more "away" than "due", and that list covers them.
+     * Soonest first, so the top of the list is who to message today.
+     */
+    @GetMapping("/clients/due")
+    List<Due> due(@RequestParam(defaultValue = "7") int days) {
+        if (days < 1 || days > 31) throw new IllegalArgumentException("Pick between 1 and 31 days");
+        var now = scheduling.now();
+        LocalDate today = now.toLocalDate();
+        return db.sql("""
+                        WITH b AS (
+                          SELECT right(regexp_replace(b.client_phone, '\\D', '', 'g'), 11) AS phone, b.client_name, b.client_phone,
+                                 b.starts, b.status, b.no_show, s.name AS service
+                          FROM booking b JOIN service s ON s.id = b.service_id
+                        ), visits AS (
+                          SELECT phone, count(*) AS visits, min(starts) AS first_visit, max(starts) AS last_visit FROM b
+                          WHERE status = 'CONFIRMED' AND NOT no_show AND starts < :now GROUP BY phone
+                        )
+                        SELECT (SELECT client_name FROM b WHERE b.phone = v.phone ORDER BY starts DESC LIMIT 1) AS name,
+                               (SELECT client_phone FROM b WHERE b.phone = v.phone ORDER BY starts DESC LIMIT 1) AS phone,
+                               v.visits, v.first_visit, v.last_visit,
+                               (SELECT service FROM b WHERE b.phone = v.phone AND starts = v.last_visit LIMIT 1) AS last_service
+                        FROM visits v
+                        WHERE v.visits >= 2
+                          AND NOT EXISTS (SELECT 1 FROM b WHERE b.phone = v.phone AND status = 'CONFIRMED' AND starts >= :now)""")
+                .param("now", now)
+                .query((rs, n) -> {
+                    Client rhythm = Client.of(rs.getInt("visits"), 0, 0, 0, day(rs.getTimestamp("first_visit")),
+                            day(rs.getTimestamp("last_visit")), rs.getString("last_service"), null, 0);
+                    if (rhythm.dueAround() == null) return null;
+                    return new Due(rs.getString("name"), rs.getString("phone"), rhythm.lastVisit(), rhythm.visits(),
+                            rhythm.lastService(), rhythm.everyDays(), rhythm.dueAround());
+                })
+                .list().stream()
+                .filter(java.util.Objects::nonNull)
+                .filter(d -> !d.dueAround().isBefore(today.minusDays(14)) && !d.dueAround().isAfter(today.plusDays(days)))
+                .sorted(java.util.Comparator.comparing(Due::dueAround).thenComparing(Due::name))
+                .limit(30)
+                .toList();
+    }
+
     private static LocalDate day(java.sql.Timestamp t) {
         return t == null ? null : t.toLocalDateTime().toLocalDate();
     }

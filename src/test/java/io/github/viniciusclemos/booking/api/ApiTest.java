@@ -557,6 +557,42 @@ class ApiTest {
     }
 
     @Test
+    void regularsAboutDueAreListed() throws Exception {
+        String insert = """
+                INSERT INTO booking (service_id, professional_id, client_name, client_phone, starts, ends, blocked_until, status, cancelled_by, no_show)
+                VALUES (1, 1, ?, ?, ?::timestamp, ?::timestamp + interval '30 minutes', ?::timestamp + interval '40 minutes', 'CONFIRMED', null, false)""";
+        // now is 02/11/2026. Bia comes every 30 days and was due on 31/10, Eva every 14 and is
+        // due today, Gil every 20 and due on 10/11 (next week), Fabio was due in July (away, not
+        // due), Caio came once, Duda is due but already booked
+        for (String[] b : new String[][]{{"Bia", "11911112222", "2026-09-01 10:00"}, {"Bia", "11911112222", "2026-10-01 10:00"},
+                {"Eva", "11922223333", "2026-10-05 10:00"}, {"Eva", "+55 11 92222-3333", "2026-10-19 10:00"},
+                {"Gil", "11944445555", "2026-10-01 11:00"}, {"Gil", "11944445555", "2026-10-21 11:00"},
+                {"Fabio", "11966667777", "2026-06-01 10:00"}, {"Fabio", "11966667777", "2026-07-01 10:00"},
+                {"Caio", "11933334444", "2026-10-20 10:00"},
+                {"Duda", "11955556666", "2026-10-02 10:00"}, {"Duda", "11955556666", "2026-10-16 10:00"},
+                {"Duda", "11955556666", "2026-11-04 10:00"}}) {
+            db.sql(insert).params(b[0], b[1], b[2], b[2], b[2]).update();
+        }
+
+        mvc.perform(get("/api/admin/clients/due").with(user("owner@northside.test")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].name").value("Bia"))
+                .andExpect(jsonPath("$[0].everyDays").value(30))
+                .andExpect(jsonPath("$[0].dueAround").value("2026-10-31"))
+                .andExpect(jsonPath("$[1].name").value("Eva"))
+                .andExpect(jsonPath("$[1].phone").value("+55 11 92222-3333"))
+                .andExpect(jsonPath("$[1].dueAround").value("2026-11-02"))
+                .andExpect(jsonPath("$[1].lastService").value("Haircut"));
+        mvc.perform(get("/api/admin/clients/due").param("days", "14").with(user("owner@northside.test")))
+                .andExpect(jsonPath("$", hasSize(3)))
+                .andExpect(jsonPath("$[2].name").value("Gil"));
+        mvc.perform(get("/api/admin/clients/due").param("days", "60").with(user("owner@northside.test")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/admin/clients/due")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void theStaffMarksTheReminderAndMovingClearsIt() throws Exception {
         String token = token(book("2026-11-03T10:00"));
         send(post("/api/admin/bookings/1/reminded"), "").andExpect(status().isNoContent());
