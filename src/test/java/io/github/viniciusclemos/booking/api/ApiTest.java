@@ -38,6 +38,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -488,6 +489,42 @@ class ApiTest {
                 .andExpect(jsonPath("$.previous.newClients").value(1));
         mvc.perform(get("/api/admin/report").param("month", "october").with(user("owner@northside.test")))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void theMonthComesAsASpreadsheetWithEveryBooking() throws Exception {
+        String insert = """
+                INSERT INTO booking (service_id, professional_id, client_name, client_phone, starts, ends, blocked_until, status, cancelled_by, no_show)
+                VALUES (1, 1, ?, ?, ?::timestamp, ?::timestamp + interval '30 minutes', ?::timestamp + interval '40 minutes', ?, ?, ?)""";
+        for (Object[] b : new Object[][]{{"Ana Conceição", "11988887777", "2026-10-26 10:00", "CONFIRMED", null, false},
+                {"Souza, \"Beto\"", "11911112222", "2026-10-27 14:00", "CONFIRMED", null, true},
+                {"=HYPERLINK(1)", "+55 11 97777-0000", "2026-10-28 09:00", "CANCELLED", "CLIENT", false},
+                {"Dani", "11922223333", "2026-10-28 11:30", "CANCELLED", "STAFF", false},
+                {"September", "11922223333", "2026-09-30 11:30", "CONFIRMED", null, false}}) {
+            db.sql(insert).params(b[0], b[1], b[2], b[2], b[2], b[3], b[4], b[5]).update();
+        }
+        book("2026-11-03T10:00").andExpect(status().isCreated());
+
+        byte[] file = mvc.perform(get("/api/admin/report/bookings.csv").param("month", "2026-10").with(user("owner@northside.test")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", org.hamcrest.Matchers.startsWith("text/csv")))
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"bookings-2026-10.csv\""))
+                .andReturn().getResponse().getContentAsByteArray();
+        assertThat(new String(file, java.nio.charset.StandardCharsets.UTF_8).split("\r\n")).containsExactly(
+                "\uFEFFDate,Time,Client,Phone,Service,With,Price,Status",
+                "2026-10-26,10:00,Ana Conceição,11988887777,Haircut,Rui,45.00,came",
+                "2026-10-27,14:00,\"Souza, \"\"Beto\"\"\",11911112222,Haircut,Rui,45.00,no-show",
+                // a name that looks like a formula stays text when the file is opened
+                "2026-10-28,09:00,'=HYPERLINK(1),'+55 11 97777-0000,Haircut,Rui,45.00,cancelled by client",
+                "2026-10-28,11:30,Dani,11922223333,Haircut,Rui,45.00,cancelled by staff");
+        String november = mvc.perform(get("/api/admin/report/bookings.csv").param("month", "2026-11").with(user("owner@northside.test")))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(november).contains("2026-11-03,10:00,").contains(",booked");
+
+        mvc.perform(get("/api/admin/report/bookings.csv").param("month", "october").with(user("owner@northside.test")))
+                .andExpect(status().isBadRequest());
+        // clients' names and phones: never without the login
+        mvc.perform(get("/api/admin/report/bookings.csv").param("month", "2026-10")).andExpect(status().isUnauthorized());
     }
 
     @Test

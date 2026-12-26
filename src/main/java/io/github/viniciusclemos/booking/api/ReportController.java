@@ -203,12 +203,7 @@ public class ReportController {
 
     @GetMapping("/report")
     Report report(@RequestParam String month) {
-        YearMonth ym;
-        try {
-            ym = YearMonth.parse(month);
-        } catch (RuntimeException e) {
-            throw new IllegalArgumentException("Months look like 2026-11");
-        }
+        YearMonth ym = month(month);
         LocalDate from = ym.atDay(1);
         LocalDate to = ym.plusMonths(1).atDay(1);
         var now = scheduling.now();
@@ -244,6 +239,49 @@ public class ReportController {
 
         return new Report(ym.toString(), totals(from, to), totals(from.minusMonths(1), from), people, services,
                 weekdays, hours);
+    }
+
+    /**
+     * The same month as a spreadsheet, one booking per line, for the accountant or for paying
+     * each person their share. Every booking is there with what became of it, so the ones that
+     * made no money can be told from the ones that are missing.
+     */
+    @GetMapping("/report/bookings.csv")
+    ResponseEntity<String> spreadsheet(@RequestParam String month) {
+        YearMonth ym = month(month);
+        var now = scheduling.now();
+        StringBuilder out = new StringBuilder("Date,Time,Client,Phone,Service,With,Price,Status\r\n");
+        db.sql("""
+                        SELECT b.starts, b.client_name, b.client_phone, s.name AS service, p.name AS person, b.price_cents,
+                               CASE WHEN b.status = 'CANCELLED' AND b.cancelled_by = 'CLIENT' THEN 'cancelled by client'
+                                    WHEN b.status = 'CANCELLED' THEN 'cancelled by staff'
+                                    WHEN b.no_show THEN 'no-show'
+                                    WHEN b.starts >= :now THEN 'booked'
+                                    ELSE 'came' END AS outcome
+                        FROM booking b JOIN service s ON s.id = b.service_id JOIN professional p ON p.id = b.professional_id
+                        WHERE b.starts >= :from AND b.starts < :to ORDER BY b.starts, p.name, b.id""")
+                .param("from", ym.atDay(1).atStartOfDay()).param("to", ym.plusMonths(1).atDay(1).atStartOfDay()).param("now", now)
+                .query((rs, n) -> {
+                    var starts = rs.getTimestamp("starts").toLocalDateTime();
+                    return String.join(",", starts.toLocalDate().toString(), starts.toLocalTime().toString(),
+                            CsvField.of(rs.getString("client_name")), CsvField.of(rs.getString("client_phone")),
+                            CsvField.of(rs.getString("service")), CsvField.of(rs.getString("person")),
+                            java.math.BigDecimal.valueOf(rs.getLong("price_cents"), 2).toPlainString(), rs.getString("outcome"));
+                })
+                .list().forEach(line -> out.append(line).append("\r\n"));
+        return ResponseEntity.ok()
+                .header("Content-Type", "text/csv; charset=utf-8")
+                .header("Content-Disposition", "attachment; filename=\"bookings-" + ym + ".csv\"")
+                // without the mark at the start Excel reads the accents wrong
+                .body("\uFEFF" + out);
+    }
+
+    private static YearMonth month(String text) {
+        try {
+            return YearMonth.parse(text);
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException("Months look like 2026-11");
+        }
     }
 
     /**

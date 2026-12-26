@@ -406,6 +406,7 @@ async function loadMonth(month) {
   const title = new Date(`${month}-01T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' });
   $('month-title').textContent = title;
   $('month-next').disabled = month >= state.today.slice(0, 7);
+  $('month-csv').href = `/api/admin/report/bookings.csv?month=${month}`;
   let r;
   try {
     r = await api(`/api/admin/report?month=${month}`);
