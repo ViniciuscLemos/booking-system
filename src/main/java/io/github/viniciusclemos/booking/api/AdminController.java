@@ -31,11 +31,13 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.text.Normalizer;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -228,6 +230,35 @@ public class AdminController {
     @GetMapping("/bookings")
     List<BookingRow> bookings(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         return calendars.bookingsOn(date);
+    }
+
+    /**
+     * "What time was mine again?": the bookings still to come of whoever has this in the name
+     * (any order, accents or not) or in the phone, soonest first. At most 60 days of bookings
+     * are ahead, so going through them here is simpler than teaching the SQL about accents.
+     */
+    @GetMapping("/bookings/find")
+    List<BookingRow> find(@RequestParam String q) {
+        String wanted = plain(q);
+        String digits = q.replaceAll("\\D", "");
+        // brackets, dashes, dots and a + are how people write phones, so those don't make it a name
+        boolean phone = !digits.isEmpty() && q.matches("[\\d\\s()+.-]+");
+        if (phone ? digits.length() < 4 : wanted.length() < 2) {
+            throw new IllegalArgumentException("Type at least 2 letters of the name or 4 digits of the phone");
+        }
+        // +55 or not, like in the client lookup
+        String number = digits.substring(Math.max(0, digits.length() - 11));
+        LocalDateTime now = scheduling.now();
+        return calendars.confirmedBetween(now, now.plusYears(1)).stream()
+                .filter(b -> b.ends().isAfter(now))
+                .filter(b -> phone ? b.clientPhone().replaceAll("\\D", "").contains(number)
+                        : List.of(wanted.split("\\s+")).stream().allMatch(plain(b.clientName())::contains))
+                .limit(20)
+                .toList();
+    }
+
+    private static String plain(String text) {
+        return Normalizer.normalize(text.trim(), Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
     }
 
     /** The staff sent the reminder (the agenda opens WhatsApp with the message written). */

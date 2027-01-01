@@ -630,6 +630,36 @@ class ApiTest {
     }
 
     @Test
+    void theStaffFindsAClientsNextBookingByNameOrPhone() throws Exception {
+        String insert = """
+                INSERT INTO booking (service_id, professional_id, client_name, client_phone, starts, ends, blocked_until, status, cancelled_by)
+                VALUES (1, 1, ?, ?, ?::timestamp, ?::timestamp + interval '30 minutes', ?::timestamp + interval '40 minutes', ?, ?)""";
+        // now is 02/11/2026: one of João's is in the past and one was cancelled
+        for (String[] b : new String[][]{{"João da Silva", "(11) 98888-7777", "2026-10-20 10:00", "CONFIRMED", null},
+                {"João da Silva", "(11) 98888-7777", "2026-11-17 10:00", "CONFIRMED", null},
+                {"JOAO SILVA", "+55 11 98888-7777", "2026-11-03 10:00", "CONFIRMED", null},
+                {"João da Silva", "(11) 98888-7777", "2026-11-09 10:00", "CANCELLED", "CLIENT"},
+                {"Silvana", "11911112222", "2026-11-10 10:00", "CONFIRMED", null}}) {
+            db.sql(insert).params(b[0], b[1], b[2], b[2], b[2], b[3], b[4]).update();
+        }
+
+        find("silva joão").andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].starts", contains("2026-11-03T10:00:00", "2026-11-17T10:00:00")));
+        find("silva").andExpect(jsonPath("$", hasSize(3)));
+        // the phone with or without the +55 and the dashes, or just the end of it
+        find("+55 (11) 98888-7777").andExpect(jsonPath("$", hasSize(2)));
+        find("2222").andExpect(jsonPath("$[*].clientName", contains("Silvana")));
+        find("Pedro").andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(0)));
+        find("77").andExpect(status().isBadRequest());
+        find(" a ").andExpect(status().isBadRequest());
+        mvc.perform(get("/api/admin/bookings/find").param("q", "silva")).andExpect(status().isUnauthorized());
+    }
+
+    ResultActions find(String q) throws Exception {
+        return mvc.perform(get("/api/admin/bookings/find").param("q", q).with(user("owner@northside.test")));
+    }
+
+    @Test
     void theStaffMarksTheReminderAndMovingClearsIt() throws Exception {
         String token = token(book("2026-11-03T10:00"));
         send(post("/api/admin/bookings/1/reminded"), "").andExpect(status().isNoContent());

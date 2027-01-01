@@ -141,6 +141,47 @@ async function loadDay(date) {
   loadWaiting(date);
 }
 
+// someone calls asking when their time is: their next bookings by name or phone, each one
+// opening its day on the agenda
+function clearFound(note = '') {
+  $('find-note').textContent = note;
+  $('found').hidden = true;
+  $('found').replaceChildren();
+}
+
+$('find').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const q = event.target.q.value.trim();
+  if (!q) return clearFound();
+  let found;
+  try {
+    found = await api(`/api/admin/bookings/find?q=${encodeURIComponent(q)}`);
+  } catch (err) {
+    if (err.status === 401) return show('login');
+    return clearFound(err.message);
+  }
+  // typed something else while this was on its way
+  if (event.target.q.value.trim() !== q) return;
+  clearFound(found.length ? '' : `Nothing booked ahead for "${q}".`);
+  $('found').hidden = !found.length;
+  $('found').replaceChildren(...found.map((b) => {
+    const day = b.starts.slice(0, 10);
+    const open = el('button', { type: 'button', class: 'link' }, `${day === state.today ? 'Today' : longDate(day)}, ${hhmm(b.starts.slice(11))}`);
+    open.addEventListener('click', () => {
+      // whoever is picked on the agenda might not be who this booking is with
+      state.pro = null;
+      event.target.reset();
+      clearFound();
+      loadDay(day);
+    });
+    return el('li', {}, open,
+      el('span', {}, `${b.clientName} `, el('span', { class: 'what' }, `${b.serviceName}${team().length > 1 ? ` with ${b.professionalName}` : ''}`)),
+      el('a', { class: 'phone', href: `tel:${b.clientPhone.replace(/[^\d+]/g, '')}` }, prettyPhone(b.clientPhone)));
+  }));
+});
+// emptying the field (the x in it, too) puts the results away
+$('find').addEventListener('input', (event) => { if (!event.target.value.trim()) clearFound(); });
+
 // who's on the waiting list for the day, first in line first, with a tap to call or message
 async function loadWaiting(date) {
   let people = [];

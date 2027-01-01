@@ -228,6 +228,12 @@ input[aria-invalid="true"] { border-color: var(--red); }
 .demo-login { margin: 0; padding: 10px 14px; background: var(--green-soft); border-radius: 6px; font-size: 0.92rem; }
 .login .confirm { margin-top: 4px; align-self: flex-start; }
 
+.find { display: flex; align-items: center; gap: 12px; padding-top: 22px; }
+.find input { width: 100%; max-width: 280px; }
+.find-note { margin: 8px 0 0; font-size: 0.92rem; }
+.find-note:empty { display: none; }
+#found { margin-top: 10px; }
+#found button { justify-self: start; text-align: left; padding-left: 0; }
 .day-nav { display: flex; align-items: center; gap: 10px; padding: 28px 0 4px; flex-wrap: wrap; }
 .day-nav h2 { font: 600 1.4rem var(--serif); margin: 0; min-width: 0; }
 .arrow {

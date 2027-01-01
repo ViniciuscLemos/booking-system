@@ -54,6 +54,12 @@
   </nav>
 
   <main class="wrap" id="agenda-view" hidden>
+    <form class="find" id="find" role="search" novalidate>
+      <input name="q" type="search" maxlength="80" autocomplete="off" placeholder="Name or phone" aria-label="Find a client's next booking by name or phone">
+      <button type="submit" class="link">Find</button>
+    </form>
+    <p class="muted find-note" id="find-note" role="status"></p>
+    <ol class="plain-list" id="found" aria-label="Bookings found" hidden></ol>
     <div class="day-nav">
       <button type="button" class="arrow" id="prev" aria-label="Previous day">‹</button>
       <h2 id="agenda-day"></h2>
